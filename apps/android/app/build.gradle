@@ -1,0 +1,75 @@
+plugins {
+    id "com.android.application"
+}
+
+import java.security.MessageDigest
+import java.util.Properties
+
+def localSecretsFile = rootProject.file("LocalSecrets.properties")
+def localSecrets = new Properties()
+if (localSecretsFile.exists()) {
+    localSecretsFile.withInputStream { stream ->
+        localSecrets.load(stream)
+    }
+}
+
+def secretString = { String name, String fallback = "" ->
+    def value = localSecrets.getProperty(name)
+    return value == null ? fallback : value.trim()
+}
+
+def buildConfigString = { String value ->
+    def escaped = value
+            .replace("\\", "\\\\")
+            .replace("\"", "\\\"")
+            .replace("\r", "\\r")
+            .replace("\n", "\\n")
+    return "\"${escaped}\""
+}
+
+def sha256Hex = { String value ->
+    MessageDigest.getInstance("SHA-256")
+            .digest(value.getBytes("UTF-8"))
+            .collect { String.format("%02x", it & 0xff) }
+            .join()
+}
+
+def bundledModelEndpoint = secretString("ROUNDSTAGE_MODEL_ENDPOINT", "https://api.siliconflow.cn/v1/chat/completions")
+def bundledModelName = secretString("ROUNDSTAGE_MODEL_NAME", "deepseek-ai/DeepSeek-V4-Flash")
+def bundledVisionModelName = secretString("ROUNDSTAGE_VISION_MODEL_NAME", "Qwen/Qwen3-VL-32B-Instruct")
+def bundledModelApiKey = secretString("ROUNDSTAGE_MODEL_API_KEY")
+def hasBundledModelApiKey = !bundledModelApiKey.isEmpty()
+def bundledModelSettingsSeedId = hasBundledModelApiKey
+        ? sha256Hex("${bundledModelEndpoint}\n${bundledModelName}\n${bundledVisionModelName}\n${bundledModelApiKey}")
+        : ""
+
+android {
+    namespace "com.roundstage.contextreader"
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "com.roundstage.contextreader"
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName "0.1.0"
+        buildConfigField "boolean", "BUNDLED_MODEL_SETTINGS_AVAILABLE", hasBundledModelApiKey.toString()
+        buildConfigField "String", "BUNDLED_MODEL_SETTINGS_SEED_ID", buildConfigString(bundledModelSettingsSeedId)
+        buildConfigField "String", "DEBUG_MODEL_ENDPOINT", buildConfigString(bundledModelEndpoint)
+        buildConfigField "String", "DEBUG_MODEL_NAME", buildConfigString(bundledModelName)
+        buildConfigField "String", "DEBUG_VISION_MODEL_NAME", buildConfigString(bundledVisionModelName)
+        buildConfigField "String", "DEBUG_MODEL_API_KEY", buildConfigString(bundledModelApiKey)
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+}
